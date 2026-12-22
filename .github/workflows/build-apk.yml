@@ -33,19 +33,25 @@ jobs:
       - name: Prebuild Android
         run: npx expo prebuild --platform android --clean --no-install
 
+      - name: Bundle JavaScript
+        run: |
+          mkdir -p android/app/src/main/assets
+          npx expo export:embed --platform android --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res --dev false
+          echo "=== Assets folder contents ==="
+          ls -la android/app/src/main/assets/
+          echo "=== Bundle size ==="
+          du -h android/app/src/main/assets/index.android.bundle
+
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
-      # Uncomment the section below AFTER adding GitHub Secrets (keystore)
-      # - name: Decode Keystore
-      #   env:
-      #     KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      #   run: echo "$KS" | base64 -d > android/app/lumina.keystore
+      - name: Build Debug APK
+        run: |
+          cd android
+          ./gradlew assembleDebug
+          echo "=== Checking APK for JS bundle ==="
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -i bundle || echo "WARNING: bundle not found!"
 
-      - name: Build Debug APK (no secrets needed for test)
-        run: cd android && ./gradlew assembleDebug
-
-      # When you have secrets + release signing ready, swap assembleDebug for assembleRelease
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
