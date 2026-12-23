@@ -1,4 +1,0 @@
-{"expo":{"name":"Lumina","slug":"lumina","version":"1.0.0","orientation":"portrait","userInterfaceStyle":"dark","icon":"./assets/icon.png",
-"splash":{"image":"./assets/splash.png","resizeMode":"contain","backgroundColor":"#160a2b"},
-"android":{"package":"com.fixodev.lumina","adaptiveIcon":{"foregroundImage":"./assets/adaptive-icon.png","backgroundColor":"#1e0b36"},"permissions":["FOREGROUND_SERVICE","FOREGROUND_SERVICE_MEDIA_PLAYBACK"]},
-"ios":{"bundleIdentifier":"com.fixodev.lumina","infoPlist":{"UIBackgroundModes":["audio"]}},"plugins":["expo-font"]}}
