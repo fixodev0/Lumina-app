@@ -34,7 +34,7 @@ const fromYT = x => song('youtube', {
   needsResolve: true,
 });
 
-const youtubeSearch = async s => {
+export const youtubeSearch = async s => {
   try {
     const j = await get(`${YT_BACKEND}/api/yt/search?q=${q(s || 'sinhala new songs 2026')}&limit=20`);
     return (j.results || []).map(fromYT).filter(x => x.id);
@@ -68,7 +68,7 @@ const providers = [
         return (j.data?.results || j.results || []).map(fromSaavn);
       }
     })),
-  // 2) YouTube via Render backend — for new Sinhala songs/covers
+  // 2) YouTube via Render backend
   { name: 'youtube', run: youtubeSearch },
   // 3) Fallbacks
   {
@@ -162,8 +162,22 @@ export const searchFree = async term => {
   return lists.flat().filter(s => s.downloadUrl);
 };
 
+// =====================================================
+// Multi-provider search: JioSaavn + YouTube in parallel
+// =====================================================
 export async function searchMany(terms, fresh, keep = () => true) {
-  const results = await Promise.all(terms.map(t => search(t, fresh).then(l => l.filter(x => keep(x, t))).catch(() => [])));
+  const searchMultiProvider = async (term) => {
+    const results = await Promise.all([
+      search(term, fresh).catch(() => []),
+      youtubeSearch(term).catch(() => []),
+    ]);
+    return results.flat().filter(x => keep(x, term));
+  };
+
+  const results = await Promise.all(
+    terms.map(t => searchMultiProvider(t).catch(() => []))
+  );
+
   const found = new Map();
   for (let i = 0; i < 30; i++) for (const list of results) {
     const x = list[i];
