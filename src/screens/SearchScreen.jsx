@@ -7,7 +7,10 @@ import { Tap, head, body, glass } from '../components/ui';
 
 async function smart(term) {
   const tries = [term, `${term} song`];
+  // Sinhala/Tamil Unicode queries → also try with "sinhala"
   if (/[^\u0000-\u024F]/.test(term)) tries.push(`${term} sinhala`);
+  // If user explicitly searches for "sinhala", add a YouTube-friendly variant
+  if (/sinhala|lanka/i.test(term)) tries.push(`${term} cover`);
   const found = new Map();
   for (const t of tries) {
     if (found.size >= 5) break;
@@ -31,7 +34,6 @@ export default function SearchScreen({ onPlay, activeId }) {
     if (artist) artistSongs(artist).then(r => on && setSongs(r));
     return () => { on = false; };
   }, [artist]);
-  // If the artist lookup returns nothing, offer the artists found in the song results.
   const names = [...new Set(list.map(s => s.artist.split(',')[0].trim()))].filter(n => n.toLowerCase().includes(term.trim().toLowerCase()));
   const people = artists.length ? artists : names.slice(0, 8).map(name => ({ name }));
   const shown = artist ? songs || [] : list;
