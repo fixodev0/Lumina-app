@@ -4,21 +4,42 @@ import { searchMany } from '../services/api';
 import { FadeIn, Skeleton } from '../components/anim';
 import { Tap, Logo, head, body } from '../components/ui';
 
-// Artist names + new-song queries give far better Sinhala results than "sinhala hits".
+// Sinhala Rap artists — queries + artist matching
+const RAP_ARTISTS = ['Nasa', 'Praba', 'Maliya', 'Costa', 'Smokio', 'Big Doggy', 'Dilo', 'Kaizer', 'Iraj', 'Ravi Jay', 'Kudu'];
+
 const SECTIONS = [
   ['New Releases', ['latest releases 2026', 'new songs 2026']],
   ['Sinhala New', ['sinhala new songs 2026', 'sinhala songs 2026', 'sinhala new song']],
   ['Sinhala Hits', ['Yohani', 'Bathiya and Santhush', 'Umaria Sinhawansa', 'Kasun Kalhara', 'Sanuka Wickramasinghe', 'Dinesh Gamage', 'Windy Goonatillake']],
-  ['Sinhala Rap', ['Nasa', 'Praba', 'Maliya', 'Costa', 'Smokio', 'Big Doggy', 'Dilo']],
+  ['Sinhala Rap', [...RAP_ARTISTS, 'sinhala rap', 'sinhala hip hop']],
   ['Tamil Hits', ['tamil hits 2026', 'kollywood hits']],
   ['Bollywood', ['bollywood hits 2026', 'hindi songs 2026']],
   ['English Hits', ['top english hits 2026', 'billboard hits']],
   ['Trending Now', ['trending songs']],
 ];
 
-// Rap keeps only songs by the named artist. No section shows papare.
-const keep = title => (s, term) => !/papare/i.test(`${s.title} ${s.album || ''}`)
-  && (title !== 'Sinhala Rap' || new RegExp(`\\b${term}\\b`, 'i').test(s.artist));
+// Keep filter: no papare. Rap section accepts artist name OR rap/hip hop in title.
+const keep = title => (s, term) => {
+  const fullText = `${s.title} ${s.album || ''} ${s.artist || ''}`.toLowerCase();
+  if (/papare/i.test(fullText)) return false;
+  if (title !== 'Sinhala Rap') return true;
+
+  const artistLower = (s.artist || '').toLowerCase();
+  const titleLower = (s.title || '').toLowerCase();
+  const termLower = term.toLowerCase();
+
+  // Accept if artist matches any rap artist
+  if (RAP_ARTISTS.some(a => artistLower.includes(a.toLowerCase()))) return true;
+
+  // Accept if title has rap/hip hop
+  if (/\brap\b|\bhip[\s-]?hop\b/.test(titleLower)) return true;
+
+  // Accept if query itself is "sinhala rap" / "sinhala hip hop" / artist match
+  if (termLower === 'sinhala rap' || termLower === 'sinhala hip hop') return true;
+  if (artistLower.includes(termLower)) return true;
+
+  return false;
+};
 
 // Shown only when no online source returns anything.
 const DEMO = [1, 2, 3].map(n => ({
