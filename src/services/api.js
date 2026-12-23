@@ -1,6 +1,8 @@
 import { JAMENDO_CLIENT_ID } from '../config';
 
 const APP = 'app_name=Lumina';
+const YT_BACKEND = 'https://lumina-app-backend.onrender.com';
+
 const get = async url => {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
   try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
@@ -19,43 +21,45 @@ const fromSaavn = x => song('saavn', {
   streamUrl: x.downloadUrl?.at?.(-1)?.url || x.downloadUrl?.at?.(-1)?.link
 });
 
-// YouTube via Piped (personal use)
-const PIPED = [
-  'https://pipedapi.kavin.rocks',
-  'https://pipedapi.adminforge.de',
-  'https://api.piped.yt',
-  'https://pipedapi.leptons.xyz',
-];
-const vidId = u => {
-  const m = String(u || '').match(/(?:v=|\/)([a-zA-Z0-9_-]{11})/);
-  return m ? m[1] : '';
-};
-const fromPiped = x => song('youtube', {
-  id: vidId(x.url) || x.url,
+// ===== YouTube via Render backend (youtubei.js + cookies) =====
+const fromYT = x => song('youtube', {
+  id: x.id,
   title: x.title,
-  artist: x.uploaderName || 'YouTube',
+  artist: x.artist || 'YouTube',
   album: 'YouTube',
-  cover: x.thumbnail,
-  duration: Number(x.duration) || 0,
+  cover: x.cover,
+  duration: x.duration || 0,
   streamUrl: null,
-  youtubeId: vidId(x.url),
+  youtubeId: x.id,
   needsResolve: true,
 });
 
-const pipedSearch = async s => {
-  for (const base of PIPED) {
-    try {
-      const j = await get(`${base}/search?q=${q(s || 'sinhala new songs')}&filter=videos`);
-      const items = (j.items || []).filter(x => x.url && x.type !== 'channel');
-      const list = items.map(fromPiped).filter(x => x.id);
-      if (list.length) return list;
-    } catch {}
+const youtubeSearch = async s => {
+  try {
+    const j = await get(`${YT_BACKEND}/api/yt/search?q=${q(s || 'sinhala new songs 2026')}&limit=20`);
+    return (j.results || []).map(fromYT).filter(x => x.id);
+  } catch (e) {
+    console.error('YT backend error:', e);
+    return [];
   }
-  return [];
 };
 
+export async function resolveStream(s) {
+  if (!s?.needsResolve || !s.youtubeId) return s?.streamUrl || null;
+  try {
+    const j = await get(`${YT_BACKEND}/api/yt/stream/${s.youtubeId}`);
+    if (j.streamUrl) {
+      s.streamUrl = j.streamUrl;
+      return j.streamUrl;
+    }
+  } catch (e) {
+    console.error('YT stream error:', e);
+  }
+  return null;
+}
+
 const providers = [
-  // 1) JioSaavn mirrors (Sinhala/Tamil/Bollywood/English catalog)
+  // 1) JioSaavn mirrors
   ...['https://saavn.dev/api/search/songs', 'https://saavn.sumit.co/api/search/songs', 'https://jiosaavn-api-private.vercel.app/search/songs', 'https://saavn-api.vercel.app/search/songs']
     .map((base, n) => ({
       name: `saavn${n}`,
@@ -64,8 +68,8 @@ const providers = [
         return (j.data?.results || j.results || []).map(fromSaavn);
       }
     })),
-  // 2) YouTube via Piped — for new Sinhala songs / covers / remixes
-  { name: 'youtube', run: pipedSearch },
+  // 2) YouTube via Render backend — for new Sinhala songs/covers
+  { name: 'youtube', run: youtubeSearch },
   // 3) Fallbacks
   {
     name: 'itunes', run: async s => (await get(`https://itunes.apple.com/search?term=${q(s || 'pop hits')}&entity=song&limit=25`)).results.map(x => song('itunes', {
@@ -97,23 +101,6 @@ if (JAMENDO_CLIENT_ID) providers.push({
 
 const health = {}, cache = {};
 export const status = { active: '', error: '' };
-
-// Resolve YouTube stream URL on-demand (Piped URLs expire fast — never cache)
-export async function resolveStream(s) {
-  if (!s?.needsResolve || !s.youtubeId) return s?.streamUrl || null;
-  for (const base of PIPED) {
-    try {
-      const j = await get(`${base}/streams/${s.youtubeId}`);
-      const audios = (j.audioStreams || []).filter(a => a.url);
-      if (audios.length) {
-        audios.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-        s.streamUrl = audios[0].url;
-        return s.streamUrl;
-      }
-    } catch {}
-  }
-  return null;
-}
 
 export async function search(term, fresh) {
   const hit = cache[term];
@@ -175,7 +162,6 @@ export const searchFree = async term => {
   return lists.flat().filter(s => s.downloadUrl);
 };
 
-// Runs several searches, takes turns between them and drops repeated songs.
 export async function searchMany(terms, fresh, keep = () => true) {
   const results = await Promise.all(terms.map(t => search(t, fresh).then(l => l.filter(x => keep(x, t))).catch(() => [])));
   const found = new Map();
