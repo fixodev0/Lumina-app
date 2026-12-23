@@ -13,7 +13,6 @@ const setup = () => ready || (ready = (async () => {
 export async function playFrom(list, index) {
   await setup();
   await TrackPlayer.reset();
-  // Resolve YouTube stream URLs on-demand (they expire fast)
   const resolved = await Promise.all(list.map(async s => {
     const url = s.needsResolve ? await resolveStream(s) : s.streamUrl;
     return { ...s, url: url || s.streamUrl, artwork: s.cover };
