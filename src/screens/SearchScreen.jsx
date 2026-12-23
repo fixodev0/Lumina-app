@@ -1,20 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, ScrollView, Text, TextInput, View } from 'react-native';
-import { search, searchFree, searchArtists, artistSongs } from '../services/api';
+import { search, searchFree, searchArtists, artistSongs, youtubeSearch } from '../services/api';
 import { Ionicons } from '@expo/vector-icons';
 import SongRow from '../components/SongRow';
 import { Tap, head, body, glass } from '../components/ui';
 
 async function smart(term) {
   const tries = [term, `${term} song`];
-  // Sinhala/Tamil Unicode queries → also try with "sinhala"
   if (/[^\u0000-\u024F]/.test(term)) tries.push(`${term} sinhala`);
-  // If user explicitly searches for "sinhala", add a YouTube-friendly variant
   if (/sinhala|lanka/i.test(term)) tries.push(`${term} cover`);
+
   const found = new Map();
   for (const t of tries) {
-    if (found.size >= 5) break;
-    try { (await search(t)).forEach(s => found.set(s.id, s)); } catch {}
+    // Run JioSaavn + YouTube in parallel
+    const [saavnList, ytList] = await Promise.all([
+      search(t).catch(() => []),
+      youtubeSearch(t).catch(() => []),
+    ]);
+    [...saavnList, ...ytList].forEach(s => found.set(s.id, s));
+    if (found.size >= 10) break;
   }
   return [...found.values()].slice(0, 30);
 }
